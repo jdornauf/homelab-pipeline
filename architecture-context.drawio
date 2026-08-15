@@ -1,0 +1,180 @@
+<mxfile host="app.diagrams.net" modified="2026-08-12T00:00:00.000Z" agent="Claude" version="24.0.0" type="device">
+  <diagram name="Architecture Context" id="context-diagram">
+    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- ===================== EXTERNAL ACTORS ===================== -->
+        <mxCell id="actor-kafka-producer" value="External Producer&#10;(rpk / any Kafka client)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="180" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-pubsub-publisher" value="External Publisher&#10;(google-cloud-pubsub client)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="180" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-pubsub-subscriber" value="External Subscriber&#10;(consumes business objects)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1380" y="220" width="180" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-operator" value="Homelab Operator&#10;(you)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="820" width="180" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== SYSTEM BOUNDARY ===================== -->
+        <mxCell id="system-boundary" value="Homelab Streaming Pipeline  (Proxmox LXC / Docker Compose)" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=none;strokeColor=#000000;dashed=1;fontSize=14;fontStyle=1;align=left;spacingLeft=10;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="280" y="40" width="1060" height="880" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== INGESTION LAYER ===================== -->
+        <mxCell id="group-ingestion" value="Ingestion" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontStyle=1;align=left;spacingLeft=8;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="320" y="80" width="220" height="220" as="geometry" />
+        </mxCell>
+
+        <mxCell id="redpanda" value="Redpanda&#10;(Kafka-compatible broker)&#10;topic: my-topic" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="120" width="180" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="pubsub-emulator" value="Pub/Sub Emulator&#10;topics: incoming-events,&#10;business-objects" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="220" width="180" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== PROCESSING LAYER ===================== -->
+        <mxCell id="group-processing" value="Stream Processing  (Beam on Flink)" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;fontStyle=1;align=left;spacingLeft=8;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="600" y="80" width="500" height="500" as="geometry" />
+        </mxCell>
+
+        <mxCell id="beam-pipeline" value="beam-pipeline&#10;(submits job graph, exits)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="120" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="beam-job-server" value="beam-job-server&#10;(Beam portable Job Server)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="210" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="jobmanager" value="jobmanager&#10;(Flink JobManager)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="300" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="taskmanager" value="taskmanager&#10;(Flink TaskManager)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="390" width="200" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="beam-worker-pool" value="beam-worker-pool&#10;(SDK harness: runs your&#10;Python DoFns)&#10;shares network with taskmanager" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="870" y="390" width="200" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dofn-note" value="DoFns executed here:&#10;ReadKafka / ReadPubSub&#10;WriteToPostgres (raw events)&#10;KeyByBusinessId -&gt; Window -&gt;&#10;GroupByKey -&gt; MergeEvents&#10;WriteBusinessObjectToPostgres&#10;PublishToPubSub" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=11;align=left;spacingLeft=6;" vertex="1" parent="1">
+          <mxGeometry x="870" y="490" width="200" height="130" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== STORAGE LAYER ===================== -->
+        <mxCell id="group-storage" value="Storage" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;align=left;spacingLeft=8;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="600" y="640" width="500" height="180" as="geometry" />
+        </mxCell>
+
+        <mxCell id="postgres" value="Postgres&#10;db: pipeline" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="630" y="680" width="440" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="table-events" value="events&#10;(raw, durable record of&#10;every incoming event)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="630" y="730" width="200" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="table-business-objects" value="business_objects&#10;(merged by business_id,&#10;upserted)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="870" y="730" width="200" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== MONITORING / OPS UI ===================== -->
+        <mxCell id="group-ops" value="Monitoring / Ops UI" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;fontStyle=1;align=left;spacingLeft=8;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="320" y="640" width="220" height="180" as="geometry" />
+        </mxCell>
+
+        <mxCell id="redpanda-console" value="redpanda-console&#10;localhost:18080" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="680" width="180" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="adminer" value="adminer&#10;localhost:8083" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="750" width="180" height="55" as="geometry" />
+        </mxCell>
+
+        <mxCell id="flink-ui" value="Flink Web UI&#10;localhost:8084" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1140" y="80" width="160" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGES: external -> ingestion ===================== -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="actor-kafka-producer" target="redpanda">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="actor-pubsub-publisher" target="pubsub-emulator">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGES: ingestion -> worker pool ===================== -->
+        <mxCell id="e3" value="ReadKafka" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="redpanda" target="beam-worker-pool">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="ReadPubSub" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="pubsub-emulator" target="beam-worker-pool">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGES: control plane ===================== -->
+        <mxCell id="e5" value="submits job" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="beam-pipeline" target="beam-job-server">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="submits job graph&#10;(REST)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="beam-job-server" target="jobmanager">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="schedules tasks" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="jobmanager" target="taskmanager">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="control channel&#10;(runs DoFns)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="taskmanager" target="beam-worker-pool">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGES: worker pool -> storage ===================== -->
+        <mxCell id="e9" value="raw insert" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="beam-worker-pool" target="table-events">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="upsert (merged)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="beam-worker-pool" target="table-business-objects">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGES: worker pool -> pubsub output -> external ===================== -->
+        <mxCell id="e11" value="publish&#10;(business-objects topic)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="beam-worker-pool" target="pubsub-emulator">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1160" y="435" />
+              <mxPoint x="1160" y="255" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;" edge="1" parent="1" source="pubsub-emulator" target="actor-pubsub-subscriber">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1360" y="255" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ===================== EDGES: ops UI ===================== -->
+        <mxCell id="e13" value="reads" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;strokeColor=#9673a6;" edge="1" parent="1" source="redpanda-console" target="redpanda">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" value="reads" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;strokeColor=#9673a6;" edge="1" parent="1" source="adminer" target="postgres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" value="monitors" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;strokeColor=#9673a6;" edge="1" parent="1" source="flink-ui" target="jobmanager">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ===================== EDGE: operator ===================== -->
+        <mxCell id="e16" value="views via web UIs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;dashed=1;strokeColor=#9673a6;" edge="1" parent="1" source="actor-operator" target="redpanda-console">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

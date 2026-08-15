@@ -1,0 +1,205 @@
+x-flink-common: &flink-common
+  image: flink:1.18-scala_2.12-java11
+  volumes:
+    - ./flink-conf:/opt/flink/conf-extra
+    - flink-checkpoints:/opt/flink/checkpoints
+  networks:
+    - pipeline-net
+
+services:
+  # ---------- Kafka-compatible broker ----------
+  redpanda:
+    image: redpandadata/redpanda:latest
+    container_name: redpanda
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 1G
+      - --overprovisioned
+      - --node-id 0
+      - --check=false
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://${LXC_IP:-localhost}:19092
+    ports:
+      - "19092:19092"
+      - "18081:8081"
+      - "8082:8082"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    networks:
+      - pipeline-net
+
+  redpanda-console:
+    image: redpandadata/console:latest
+    container_name: redpanda-console
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports:
+      - "18080:8080"
+    depends_on:
+      - redpanda
+    networks:
+      - pipeline-net
+
+  # ---------- GCP Pub/Sub emulator ----------
+  pubsub-emulator:
+    image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
+    platform: linux/amd64
+    container_name: pubsub-emulator
+    entrypoint: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project=local-project
+    ports:
+      - "8085:8085"
+    networks:
+      - pipeline-net
+
+  # ---------- Postgres sink ----------
+  postgres:
+    image: postgres:16
+    container_name: postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - pipeline-net
+
+  adminer:
+    image: adminer
+    container_name: adminer
+    ports:
+      - "8083:8080"
+    depends_on:
+      - postgres
+    networks:
+      - pipeline-net
+
+  # ---------- Flink cluster ----------
+  jobmanager:
+    <<: *flink-common
+    container_name: jobmanager
+    command: jobmanager
+    ports:
+      - "8084:8081"   # Flink Web UI
+      - "6123:6123"
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+        state.backend: rocksdb
+
+  taskmanager:
+    <<: *flink-common
+    container_name: taskmanager
+    command: taskmanager
+    depends_on:
+      - jobmanager
+    ports:
+      - "50000:50000"
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 2
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+        state.backend: rocksdb
+    deploy:
+      replicas: 1
+
+  # ---------- Beam portable Job Server for Flink ----------
+  # This is the piece that lets a Python (or any SDK) Beam pipeline
+  # submit work to the Flink cluster above via the Portability API.
+  beam-job-server:
+    image: apache/beam_flink1.18_job_server:latest
+    platform: linux/amd64
+    container_name: beam-job-server
+    command:
+      - "--flink-master=jobmanager:8081"
+      - "--job-host=beam-job-server"
+      - "--job-port=8097"
+      - "--artifact-port=8098"
+      - "--expansion-port=8099"
+    ports:
+      - "8097:8097"
+      - "8098:8098"
+      - "8099:8099"
+    depends_on:
+      - jobmanager
+      - taskmanager
+    networks:
+      - pipeline-net
+
+  # ---------- Persistent SDK worker pool ----------
+  # Flink's TaskManager executes your Python DoFns by calling out to this
+  # long-lived worker, not by calling back into beam-pipeline (which exits
+  # right after submitting the job). Built from the same image as
+  # beam-pipeline so it has kafka-python/psycopg2 available.
+  #
+  # network_mode: service:taskmanager is required here. TaskManager tells
+  # the worker pool to connect back at "localhost:<port>", assuming the
+  # worker runs on the same host as itself. Sharing TaskManager's network
+  # namespace makes that assumption true across separate containers.
+  beam-worker-pool:
+    build:
+      context: .
+      dockerfile: Dockerfile.beam
+    container_name: beam-worker-pool
+    command: ["python", "-m", "apache_beam.runners.worker.worker_pool_main", "--service_port=50000"]
+    network_mode: "service:taskmanager"
+    environment:
+      # The google-cloud-pubsub client library auto-detects this and routes
+      # all Pub/Sub calls to the emulator instead of real GCP. This is the
+      # container where ReadPubSub/PublishToPubSub actually run.
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+    depends_on:
+      - jobmanager
+      - taskmanager
+      - pubsub-emulator
+
+  # ---------- Your pipeline code, submitted against beam-job-server ----------
+  beam-pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile.beam
+    container_name: beam-pipeline
+    depends_on:
+      - beam-job-server
+      - beam-worker-pool
+      - redpanda
+      - postgres
+      - pubsub-emulator
+    environment:
+      KAFKA_BOOTSTRAP: redpanda:9092
+      KAFKA_TOPIC: my-topic
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      FLINK_JOB_SERVER: beam-job-server:8097
+      FLINK_MASTER: jobmanager:8081
+      SDK_WORKER_HOST: taskmanager:50000
+      GOOGLE_CLOUD_PROJECT: local-project
+      PUBSUB_INPUT_TOPIC: incoming-events
+      PUBSUB_INPUT_SUBSCRIPTION: incoming-events-sub
+      PUBSUB_OUTPUT_TOPIC: business-objects
+      BUSINESS_KEY_FIELD: business_id
+      COMBINE_WINDOW_SECONDS: "30"
+      COMBINE_EARLY_FIRING_SECONDS: "5"
+    networks:
+      - pipeline-net
+    # Runs once and exits after submitting the job to Flink;
+    # the actual streaming execution happens on the Flink cluster.
+
+networks:
+  pipeline-net:
+    driver: bridge
+
+volumes:
+  redpanda-data:
+  postgres-data:
+  flink-checkpoints:

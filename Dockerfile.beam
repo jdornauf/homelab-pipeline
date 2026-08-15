@@ -1,0 +1,20 @@
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential libpq-dev libsnappy-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    "apache-beam[gcp]==2.56.0" \
+    kafka-python \
+    psycopg2-binary \
+    google-cloud-pubsub \
+    python-snappy \
+    lz4 \
+    zstandard \
+    crc32c
+
+WORKDIR /pipeline
+COPY pipeline.py .
+
+CMD ["python", "pipeline.py"]
